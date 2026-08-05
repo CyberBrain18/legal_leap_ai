@@ -11,6 +11,10 @@ langchain-community
 langchain-ollama
 
 python-dotenv==1.2.2
+pytesseract==0.3.13
+pillow==11.3.0
+pdf2image==1.17.0
+python-multipart==<0.0.32>
 
 annotated-doc==0.0.4
 annotated-types==0.7.0
