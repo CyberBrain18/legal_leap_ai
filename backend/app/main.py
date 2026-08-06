@@ -1,8 +1,9 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from .db_client import get_db_connection
 from .models import LegalDocument
 from .agents.summarizer import summarize_legal_document
 from .database.vector_store import add_document_to_vector_db
+from .services.ocr_service import extract_text
 from backend.app.agents.workflow import legal_graph
 
 app = FastAPI()
@@ -15,6 +16,19 @@ def check_db():
         return {"status": "Database connected successfully"}
     except Exception as e:
         return {"status": "Database error", "error": str(e)}
+
+@app.post("/ocr")
+async def ocr_document(file: UploadFile = File(...)):
+    try:
+        file_bytes = await file.read()
+        text = extract_text(file_bytes, content_type=file.content_type)
+        return {"text": text}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    finally:
+        await file.close()
 
 @app.post("/upload-document")
 def upload_document(doc: LegalDocument):
