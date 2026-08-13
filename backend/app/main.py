@@ -1,12 +1,25 @@
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+
 from .db_client import get_db_connection
 from .models import LegalDocument
 from .agents.summarizer import summarize_legal_document
 from .database.vector_store import add_document_to_vector_db
 from .services.ocr_service import extract_text
-from backend.app.agents.workflow import legal_graph
+from .agents.workflow import legal_graph
 
 app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 @app.get("/db-status")
 def check_db():
@@ -38,14 +51,14 @@ def upload_document(doc: LegalDocument):
         cur = conn.cursor()
         
         # 2. Insert the data
-        query = "INSERT INTO documents (title, content, category) VALUES (%s, %s, %s)"
+        query = "INSERT INTO documents (title, content, category) VALUES (%s, %s, %s) RETURNING id"
         cur.execute(query, (doc.title, doc.content, doc.category))
         
-        # 3. Commit the transaction (this actually saves it to the DB)
-        conn.commit()
+        # 3. Get the inserted document ID
+        new_id = cur.fetchone()[0]
         
-        # 4. Get the inserted document ID
-        new_id = cur.lastrowid
+        # 4. Commit the transaction (this actually saves it to the DB)
+        conn.commit()
         
         # 5. Cleanup
         cur.close()
@@ -56,7 +69,7 @@ def upload_document(doc: LegalDocument):
             metadata={"title": doc.title, "category": doc.category}
         )
         
-        return {"message": "Document saved to database successfully!", "data": doc}
+        return {"message": "Document saved to database successfully!", "doc_id": new_id, "data": doc}
     
     except Exception as e:
         # If something breaks (like a connection error), send back an error message
