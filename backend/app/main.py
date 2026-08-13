@@ -1,7 +1,5 @@
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from .db_client import get_db_connection
@@ -9,7 +7,13 @@ from .models import LegalDocument
 from .agents.summarizer import summarize_legal_document
 from .database.vector_store import add_document_to_vector_db
 from .services.ocr_service import extract_text
+
 from .agents.workflow import legal_graph
+
+from .services.document_service import create_document
+from .services.vector_service import index_document
+
+
 
 app = FastAPI()
 
@@ -43,6 +47,34 @@ async def ocr_document(file: UploadFile = File(...), lang: str = Form("eng")):
     finally:
         await file.close()
 
+@app.post("/process-document")
+async def process_document(file: UploadFile = File(...), title: str = Form(None), category: str = Form(None), lang: str = Form("eng")):
+    try:
+        file_bytes = await file.read()
+        # Extract text using existing OCR service
+        text = extract_text(file_bytes, content_type=file.content_type, lang=lang)
+
+        # Prepare document metadata
+        doc_title = title if title else (file.filename or "Untitled Document")
+        doc_category = category if category else "Uncategorized"
+
+        # Save to database (document_service handles DB insertion)
+        new_id = create_document(title=doc_title, content=text, category=doc_category, language=lang, metadata={"filename": file.filename})
+
+        # Index into vector DB (separate service so failures don't lose the document)
+        idx_result = index_document(doc_id=new_id, content=text, metadata={"title": doc_title, "category": doc_category})
+        indexed = idx_result.get("success", False)
+
+        return {"document_id": new_id, "text": text, "indexed": indexed, "message": "Document processed successfully"}
+
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    finally:
+        await file.close()
+
+
 @app.post("/upload-document")
 def upload_document(doc: LegalDocument):
     try:
@@ -50,15 +82,18 @@ def upload_document(doc: LegalDocument):
         conn = get_db_connection()
         cur = conn.cursor()
         
-        # 2. Insert the data
-        query = "INSERT INTO documents (title, content, category) VALUES (%s, %s, %s) RETURNING id"
+        query = """
+            INSERT INTO documents (title, content, category)
+            VALUES (%s, %s, %s)
+            RETURNING id
+        """
+
         cur.execute(query, (doc.title, doc.content, doc.category))
-        
-        # 3. Get the inserted document ID
+
         new_id = cur.fetchone()[0]
-        
-        # 4. Commit the transaction (this actually saves it to the DB)
+
         conn.commit()
+        
         
         # 5. Cleanup
         cur.close()
