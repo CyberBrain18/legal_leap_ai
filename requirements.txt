@@ -14,7 +14,13 @@ python-dotenv==1.2.2
 pytesseract==0.3.13
 pillow==11.3.0
 pdf2image==1.17.0
+<<<<<<< HEAD
 python-multipart
+=======
+python-multipart==0.0.32
+
+annotated-doc==0.0.4
+>>>>>>> c3546a1 (Finalize OCR document processing integration)
 annotated-types==0.7.0
 anyio==4.13.0
 click==8.4.1
