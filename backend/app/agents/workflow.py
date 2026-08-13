@@ -1,10 +1,9 @@
 from typing import TypedDict
 from langgraph.graph import StateGraph, END
-from backend.app.database.vector_store import search_similar_legal_provisions
-from backend.app.services.llm_service import generate_response
+from ..services.llm_service import generate_response
 import re
 
-from backend.app.database.vector_store import (
+from ..database.vector_store import (
     search_similar_legal_provisions,
     search_by_ipc_section,
     search_by_bns_section,
