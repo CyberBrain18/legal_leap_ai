@@ -1,5 +1,9 @@
+
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+
 from .db_client import get_db_connection
 from .models import LegalDocument
 from .agents.summarizer import summarize_legal_document
@@ -27,11 +31,11 @@ def check_db():
         return {"status": "Database error", "error": str(e)}
 
 @app.post("/ocr")
-async def ocr_document(file: UploadFile = File(...)):
+async def ocr_document(file: UploadFile = File(...), lang: str = Form("eng")):
     try:
         file_bytes = await file.read()
-        text = extract_text(file_bytes, content_type=file.content_type)
-        return {"text": text}
+        text = extract_text(file_bytes, content_type=file.content_type, lang=lang)
+        return {"text": text, "lang": lang}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
