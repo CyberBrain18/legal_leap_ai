@@ -89,6 +89,19 @@ def _detect_file_type(filename: str, content_type: Optional[str] = None) -> str:
     raise ValueError("Unsupported file type. Please upload a PDF or image file.")
 
 
+def _preprocess_for_ocr(image):
+    try:
+        from PIL import ImageOps
+    except ModuleNotFoundError as exc:
+        raise ModuleNotFoundError(
+            "Pillow is not installed. Install it with: `pip install pillow`"
+        ) from exc
+
+    grayscale = ImageOps.grayscale(image)
+    thresholded = grayscale.point(lambda p: 255 if p > 180 else 0)
+    return thresholded
+
+
 def _ocr_image_bytes(image_bytes: bytes, lang: str = "eng") -> str:
     try:
         from PIL import Image
@@ -106,7 +119,8 @@ def _ocr_image_bytes(image_bytes: bytes, lang: str = "eng") -> str:
 
     _configure_ocr_runtime()
     image = Image.open(io.BytesIO(image_bytes))
-    return pytesseract.image_to_string(image, lang=lang).strip()
+    processed = _preprocess_for_ocr(image)
+    return pytesseract.image_to_string(processed, lang=lang, config="--psm 6").strip()
 
 
 def _ocr_pdf_bytes(pdf_bytes: bytes, lang: str = "eng") -> str:
@@ -126,11 +140,12 @@ def _ocr_pdf_bytes(pdf_bytes: bytes, lang: str = "eng") -> str:
 
     _configure_ocr_runtime()
     poppler_path = _resolve_poppler_path()
-    pages = convert_from_bytes(pdf_bytes, poppler_path=poppler_path) if poppler_path else convert_from_bytes(pdf_bytes)
+    pages = convert_from_bytes(pdf_bytes, poppler_path=poppler_path, dpi=300) if poppler_path else convert_from_bytes(pdf_bytes, dpi=300)
     extracted_pages = []
 
     for page in pages:
-        text = pytesseract.image_to_string(page, lang=lang)
+        processed = _preprocess_for_ocr(page)
+        text = pytesseract.image_to_string(processed, lang=lang, config="--psm 6")
         if text and text.strip():
             extracted_pages.append(text.strip())
 
